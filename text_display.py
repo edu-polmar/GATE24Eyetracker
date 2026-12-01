@@ -31,8 +31,10 @@ def wrap(text, font, max_width):
                 if current:
                     lines.append(current)
                 current = word
+        if current:
             lines.append(current)
-        return lines
+
+    return lines
 
 def render_text_page(path, font_size=44, line_spacing=110, margin_x=160, margin_y=140, background=(255,255,255), color=(0,0,0)):
     with open(path, encoding='utf-8-sig') as f:
@@ -60,6 +62,15 @@ def render_text_page(path, font_size=44, line_spacing=110, margin_x=160, margin_
     return bgr, layout
 
 def save_layout(layout, filename):
+    fieldnames = [
+        'line'
+        'y_top'
+        'y_bottom'
+        'x_left'
+        'x_right'
+        'text'
+    ]
+
     with open(filename, 'w', newline='', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=['line', 'y_top', 'y_bottom', 'x_left', 'x_right', 'text'])
         writer.writeheader()

@@ -17,8 +17,8 @@ print(mp.__version__)
 
 
 # ------ SETTINGS ------
-Participant = 'matte5' #output video file name
-Text_language = 'supertest1'
+Participant = 'celine' #output video file name
+Text_language = 'engelska'
 Folder = 'data'
 Text_file = 'texts/english_01.txt'
 Show_camera = False
