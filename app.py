@@ -17,10 +17,10 @@ print(mp.__version__)
 
 
 # ------ SETTINGS ------
-Participant = 'celine' #output video file name
-Text_language = 'engelska'
+Participant = 'Luka' #output video file name
+Text_language = 'swedish_01'
 Folder = 'data'
-Text_file = 'texts/english_01.txt'
+Text_file = 'texts/swedish_01.txt'
 Show_camera = False
 
 FPS = 20.0
