@@ -1,7 +1,7 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 
-df = pd.read_csv('data/polina_supertest.csv')
+df = pd.read_csv('data/matte5_supertest1.csv')
 
 
 df['x_smooth'] = df['rel_x'].rolling(5, center=True, min_periods=1).median()
@@ -26,7 +26,7 @@ axes[2].set_xlabel('Relative x')
 axes[2].set_ylabel('Relative y')
 
 plt.tight_layout()
-plt.savefig('luka_test.png', dpi=200)
+plt.savefig('matte5_supertest1.png', dpi=200)
 plt.show()
 
 print(f'Proportion of frames without facedetection: {df['rel_x'].isna().mean():.1%}')

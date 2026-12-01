@@ -7,7 +7,8 @@ import cv2 as cv
 import mediapipe as mp
 import numpy as np
 
-from calibrate import calibrate, wait_for_spacebar
+from calibrate import calibrate, wait_for_spacebar, window
+from text_display import render_text_page, save_layout
 
 #version control
 print(mp.__file__)
@@ -19,11 +20,13 @@ print(mp.__version__)
 Participant = 'matte5' #output video file name
 Text_language = 'supertest1'
 Folder = 'data'
+Text_file = 'texts/english_01.txt'
+Show_camera = False
+
 FPS = 20.0
 LEFT_EYE = {'iris': [474, 475, 476, 477], 'corner': (33, 133), 'lid': (159, 145)}
 RIGHT_EYE = {'iris': [469, 470, 471, 472], 'corner': (362,263), 'lid': (386, 374)}
 COLOR_EYE = (255, 0, 255) #purple
-cam = None
 
 
 #------ Mediapipe Face Mesh Setup ------
@@ -84,10 +87,7 @@ def measure_look(frame, face_mesh):
         'right': r, 'left': l,
     }
 
-def get_rel():
-    global cam
-    if cam is None or not cam.isOpened():
-        return None
+def get_rel(cam):
     ok, frame = read_video(cam)
     if not ok:
         return None
@@ -96,77 +96,90 @@ def get_rel():
         return None
     return (m['rel_x'], m['rel_y'], m['iris_diam'])
 
+def run_session(cam, name, width, height, page):
+    if not wait_for_spacebar('Sit still and look at the points on your screen. Press Spacebar to start.'):
+        return
+    if calibrate(lambda: get_rel(cam), f'{Folder}/{name}_calib.csv') is None:
+        return
+    print('Calibration 1 done')
 
-
-
-if not wait_for_spacebar('Ready to read? spacebar = start ( press "q" to exit)'):
-    sys.exit()
-
-def main():
-    os.makedirs(Folder, exist_ok=True)
-    t0 = time.perf_counter()
-    frame_nr = 0
-    name = f'{Participant}_{Text_language}'
-
-    cam = cv.VideoCapture(find_camera_index(), cv.CAP_DSHOW)
-    fourcc = cv.VideoWriter_fourcc(*'mp4v')
-
-    if not wait_for_spacebar('Sit still and look at the points on your screen. Press spacebar to start'):
-            sys.exit()
-    if calibrate(get_rel, f'{Folder}/{Participant}_calib.csv') is None:
-        cam.release()
-        cv.destroyAllWindows()
-        sys.exit()
-
-    out = cv.VideoWriter(f'{Folder}/{name}.mp4', fourcc, FPS, (640, 480))
-
-    
-
-
+    out = cv.VideoWriter(f'{Folder}/{name}.mp4', cv.VideoWriter_fourcc(*'mp4v'), FPS, (width, height))
     csv_file = open(f'{Folder}/{name}.csv', 'w', newline='')
     writer = csv.writer(csv_file)
     writer.writerow(['frame', 't', 'rel_x', 'rel_y', 'right_x', 'right_y', 'left_x', 'left_y', 'iris_diam'])
 
+    try:
+        if not wait_for_spacebar('Ready to read? Spacebar = start (press q to quit)'):
+            return
+        cv.imshow(window, page)
+        t0 = time.perf_counter()
+        frame_nr = 0
+
+        while True:
+            ok, frame = read_video(cam)
+            if not ok:
+                print('Error: cannot read camera image')
+                break
+
+            out.write(frame)
+            t = time.perf_counter() - t0
+            m = measure_look(frame, face_mesh)
+
+            if m is not None:
+                writer.writerow([frame_nr, round(t, 4), m['rel_x'], m ['rel_y'],
+                                 m['right']['x'], m['right']['y'],
+                                 m['left']['x'], m['left']['y'], m['iris_diam']])
+                if Show_camera:
+                    for eye in (m['right'], m['left']):
+                        cv.circle(frame, (int(eye['cx']), int(eye['cy'])), int(eye['radius']),
+                                  COLOR_EYE, 2, cv.LINE_AA)
+
+            else:
+                writer.writerow([frame_nr, round(t, 4)] + [float('nan')] * 7)
+
+            frame_nr += 1
+            if Show_camera:
+                cv.imshow('Iris_detection', frame)
+            if cv.waitKey(1) & 0xFF == ord('q'):
+                break
+        print(f'Saved {frame_nr} frames to {Folder}/{Participant}')
+    finally:
+        out.release()
+        csv_file.close()
+
+    if wait_for_spacebar('Sit still. Spacebar = control calibration'):
+        calibrate(lambda: get_rel(cam), f'{Folder}/{Participant}calib_end.csv')
+    print('Done')
+
+
+def main():
+    os.makedirs(Folder, exist_ok=True)
+    name = f'{Participant}_{Text_language}'
+
+    page, layout = render_text_page(Text_file)
+    save_layout(layout, f'{Folder}/{Participant}_layout.csv')
+
+    cam_index = find_camera_index()
+    if cam_index is None:
+        print('Error: no camera found')
+        sys.exit()
+   
+    cam = cv.VideoCapture(cam_index, cv.CAP_DSHOW)
     if not cam.isOpened():
         print("Error: Could not open camera.")
         sys.exit()
 
-    
-    while True:
-        ok, frame = read_video(cam)
-        if not ok:
-            print('Error cant find camera image')
-            break
-        
-        out.write(frame)
-        t = time.perf_counter() - t0
-        m = measure_look(frame, face_mesh)
+    width = int(cam.get(cv.CAP_PROP_FRAME_WIDTH))
+    height = int(cam.get(cv.CAP_PROP_FRAME_HEIGHT))
+    print(f'Camera resolution: {width}x{height}')
 
-        if m is not None:
-            writer.writerow([frame_nr, round(t, 4), m['rel_x'], m['rel_y'], m['right']['x'], m['right']['y'],
-                             m['left']['x'], m['left']['y'], m['iris_diam']])
-            for eye in (m['right'], m['left']):
-                cv.circle(frame, (int(eye['cx']), int(eye['cy'])), int(eye['radius']), COLOR_EYE, 2, cv.LINE_AA)
+    try:
+        run_session(cam, name, width, height, page)
 
-        else:
-            writer.writerow([frame_nr, round(t,4)] + [float('nan')] * 7)
+    finally:
+        cam.release()
+        cv.destroyAllWindows()
 
-        frame_nr += 1
-        cv.imshow('Iris-detection', frame)
-        if cv.waitKey(1) & 0xFF == ord('q'):
-            break
-
-    
-    out.release()
-    csv_file.close()
-    cv.destroyWindow('Iris-detection')
-    print(f'Saved {frame_nr} frames to {Folder}/{Participant}')
-
-    if wait_for_spacebar('Sit still. Spacebar = control calibration'):
-        calibrate(get_rel, f'{Folder}/{Participant}_calib_end.csv')
-
-    cam.release()
-    cv.destroyAllWindows()
 
 # Running main function
 if __name__ == "__main__":
