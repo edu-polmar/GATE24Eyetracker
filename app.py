@@ -1,3 +1,5 @@
+import argparse
+import json
 import os
 import sys
 import time
@@ -9,6 +11,7 @@ import numpy as np
 
 from calibrate import calibrate, wait_for_spacebar, window
 from text_display import render_text_page, save_layout
+from trial_paths import trial_dir, trial_name
 
 #version control
 print(mp.__file__)
@@ -17,15 +20,36 @@ print(mp.__version__)
 
 
 # ------ SETTINGS ------
-Participant = 'Luka' #output video file name
-Text_language = 'swedish_01'
-Folder = 'data'
-Text_file = 'texts/swedish_01.txt'
-Show_camera = False
+DEFAULTS = {
+    'participant': 'admin', #output video file name
+    'text_language':'swedish_01',
+    'folder': 'data',
+    'text_file': 'texts/swedish_01.txt',
+    'show_camera': False,
+    'font_size': 44,
+    'line_spacing': 110,
+}
+
+def load_settings():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--config', help='JSON file with settings (made by menu.py)')
+    args = parser.parse_args()
+    settings = dict(DEFAULTS)
+    if args.config:
+        with open(args.config, encoding='utf-8') as f:
+            settings.update(json.load(f))
+    return settings
+
+SETTINGS = load_settings()
+Participant = SETTINGS['participant']
+Text_language = SETTINGS['text_language']
+Folder = SETTINGS['folder']
+Text_file = SETTINGS['text_file']
+Show_camera = SETTINGS['show_camera']
 
 FPS = 20.0
-LEFT_EYE = {'iris': [474, 475, 476, 477], 'corner': (33, 133), 'lid': (159, 145)}
-RIGHT_EYE = {'iris': [469, 470, 471, 472], 'corner': (362,263), 'lid': (386, 374)}
+LEFT_EYE = {'iris': [474, 475, 476, 477], 'corner': (362, 263), 'lid': (386, 375)}
+RIGHT_EYE = {'iris': [469, 470, 471, 472], 'corner': (33, 133), 'lid': (159, 145)}
 COLOR_EYE = (255, 0, 255) #purple
 
 
@@ -96,15 +120,15 @@ def get_rel(cam):
         return None
     return (m['rel_x'], m['rel_y'], m['iris_diam'])
 
-def run_session(cam, name, width, height, page):
+def run_session(cam, name, folder, width, height, page):
     if not wait_for_spacebar('Sit still and look at the points on your screen. Press Spacebar to start.'):
         return
-    if calibrate(lambda: get_rel(cam), f'{Folder}/{name}_calib.csv') is None:
+    if calibrate(lambda: get_rel(cam), f'{folder}/{name}_calib.csv') is None:
         return
     print('Calibration 1 done')
 
-    out = cv.VideoWriter(f'{Folder}/{name}.mp4', cv.VideoWriter_fourcc(*'mp4v'), FPS, (width, height))
-    csv_file = open(f'{Folder}/{name}.csv', 'w', newline='')
+    out = cv.VideoWriter(f'{folder}/{name}.mp4', cv.VideoWriter_fourcc(*'mp4v'), FPS, (width, height))
+    csv_file = open(f'{folder}/{name}.csv', 'w', newline='')
     writer = csv.writer(csv_file)
     writer.writerow(['frame', 't', 'rel_x', 'rel_y', 'right_x', 'right_y', 'left_x', 'left_y', 'iris_diam'])
 
@@ -142,22 +166,25 @@ def run_session(cam, name, width, height, page):
                 cv.imshow('Iris_detection', frame)
             if cv.waitKey(1) & 0xFF == ord('q'):
                 break
-        print(f'Saved {frame_nr} frames to {Folder}/{Participant}')
+        print(f'Saved {frame_nr} frames to {folder}/{name}')
     finally:
         out.release()
         csv_file.close()
 
     if wait_for_spacebar('Sit still. Spacebar = control calibration'):
-        calibrate(lambda: get_rel(cam), f'{Folder}/{Participant}calib_end.csv')
+        calibrate(lambda: get_rel(cam), f'{folder}/{name}calib_end.csv')
     print('Done')
 
 
 def main():
-    os.makedirs(Folder, exist_ok=True)
-    name = f'{Participant}_{Text_language}'
+    name = trial_name(Participant, Text_language)
+    folder = trial_dir(Folder, Participant, Text_language)
+    os.makedirs(folder, exist_ok=True)
 
-    page, layout = render_text_page(Text_file)
-    save_layout(layout, f'{Folder}/{Participant}_layout.csv')
+    page, layout = render_text_page(Text_file, SETTINGS['font_size'], SETTINGS['line_spacing'])
+    save_layout(layout, f'{folder}/{name}_layout.csv')
+    with open(f'{folder}/{name}_settings.json', 'w', encoding='utf-8') as f:
+        json.dump(SETTINGS, f, indent=2)
 
     cam_index = find_camera_index()
     if cam_index is None:
@@ -174,7 +201,7 @@ def main():
     print(f'Camera resolution: {width}x{height}')
 
     try:
-        run_session(cam, name, width, height, page)
+        run_session(cam, name, folder, width, height, page)
 
     finally:
         cam.release()

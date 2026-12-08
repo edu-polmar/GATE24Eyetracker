@@ -16,6 +16,15 @@ def load_font(size):
             continue
     raise RuntimeError('No TrueType font found. Set FONT_PATH in text_display.py to a .ttf file.')
 
+
+def _load_font(size):
+    for name in ([FONT_PATH] if FONT_PATH else []) + FONT_CANDIDATES:
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    raise RuntimeError('No TrueType font found. Set FONT_PATH in text_display.py to a .ttf file.')
+
 def wrap(text, font, max_width):
     lines = []
     for paragraph in text.splitlines():
@@ -75,3 +84,10 @@ def save_layout(layout, filename):
         writer = csv.DictWriter(f, fieldnames=['line', 'y_top', 'y_bottom', 'x_left', 'x_right', 'text'])
         writer.writeheader()
         writer.writerows(layout)
+
+def line_count(path, font_size=44, line_spacing=110, margin_x=160, margin_y=140):
+    with open(path, encoding='utf-8-sig') as f:
+        text = f.read()
+    font= _load_font(font_size)
+    rows = len(wrap(text, font, SCREEN_W - 2 * margin_x))
+    return rows, (SCREEN_H - 2 * margin_y) // line_spacing

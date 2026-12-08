@@ -1,0 +1,9 @@
+{
+  "participant": "admin",
+  "text_language": "swedish_01",
+  "folder": "data",
+  "text_file": "texts/swedish_01.txt",
+  "show_camera": false,
+  "font_size": 44,
+  "line_spacing": 110
+}
